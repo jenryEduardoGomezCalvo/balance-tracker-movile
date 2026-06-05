@@ -28,7 +28,7 @@ class BalanceSummaryWidget extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.arrow_upward,
-                    color: Colors.red,
+                    color: Theme.of(context).colorScheme.error,
                     size: 28,
                   ),
                   const SizedBox(height: 8),
@@ -41,7 +41,7 @@ class BalanceSummaryWidget extends StatelessWidget {
                     currencyFormat.format(totalOwed),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: Colors.red,
+                          color: Theme.of(context).colorScheme.error,
                         ),
                   ),
                 ],
@@ -57,7 +57,7 @@ class BalanceSummaryWidget extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.arrow_downward,
-                    color: Colors.green,
+                    color: Theme.of(context).colorScheme.primary,
                     size: 28,
                   ),
                   const SizedBox(height: 8),
@@ -70,7 +70,7 @@ class BalanceSummaryWidget extends StatelessWidget {
                     currencyFormat.format(totalOwedToMe),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: Colors.green,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                   ),
                 ],

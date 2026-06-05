@@ -38,20 +38,21 @@ class ExpenseCategoryIcon extends StatelessWidget {
   }
 
   Color _getColor(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     switch (category.toLowerCase()) {
       case 'food':
-        return Colors.orange;
+        return scheme.tertiary;
       case 'transport':
-        return Colors.blue;
+        return scheme.primary;
       case 'accommodation':
-        return Colors.purple;
+        return scheme.secondary;
       case 'entertainment':
-        return Colors.pink;
+        return scheme.tertiaryContainer;
       case 'health':
-        return Colors.red;
+        return scheme.error;
       case 'other':
       default:
-        return Theme.of(context).colorScheme.onSurfaceVariant;
+        return scheme.onSurfaceVariant;
     }
   }
 }

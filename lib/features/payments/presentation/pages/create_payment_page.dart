@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/enums/view_state.dart';
+import '../providers/payment_provider.dart';
 
 class CreatePaymentPage extends StatefulWidget {
-  const CreatePaymentPage({super.key});
+  final String? groupId;
+
+  const CreatePaymentPage({super.key, this.groupId});
 
   @override
   State<CreatePaymentPage> createState() => _CreatePaymentPageState();
@@ -11,6 +16,7 @@ class _CreatePaymentPageState extends State<CreatePaymentPage> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
+  String? _selectedUserEmail;
   String? _selectedUserName;
 
   @override
@@ -20,6 +26,7 @@ class _CreatePaymentPageState extends State<CreatePaymentPage> {
       final args = ModalRoute.of(context)?.settings.arguments;
       if (args is Map<String, dynamic>) {
         setState(() {
+          _selectedUserEmail = args['toUserId'] as String?;
           _selectedUserName = args['toUserName'] as String?;
         });
       }
@@ -33,14 +40,26 @@ class _CreatePaymentPageState extends State<CreatePaymentPage> {
     super.dispose();
   }
 
-  void _handleCreate() {
-    if (_formKey.currentState!.validate()) {
-      Navigator.pop(context);
-    }
+  Future<void> _handleCreate() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (widget.groupId == null) return;
+    final provider = context.read<PaymentProvider>();
+    final amount = double.parse(_amountController.text.trim());
+    final success = await provider.createPayment(
+      widget.groupId!,
+      '',
+      _selectedUserEmail ?? '',
+      amount,
+      _noteController.text.trim(),
+    );
+    if (success && mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<PaymentProvider>();
+    final isLoading = provider.state == ViewState.loading;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Registrar Pago'),
@@ -99,10 +118,24 @@ class _CreatePaymentPageState extends State<CreatePaymentPage> {
                 ),
                 maxLines: 2,
               ),
+              if (provider.errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  provider.errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 32),
               FilledButton.icon(
-                onPressed: _handleCreate,
-                icon: const Icon(Icons.check),
+                onPressed: isLoading ? null : _handleCreate,
+                icon: isLoading
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check),
                 label: const Text('Confirmar Pago'),
               ),
             ],

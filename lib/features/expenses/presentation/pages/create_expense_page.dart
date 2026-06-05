@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/enums/view_state.dart';
+import '../../../groups/presentation/providers/group_provider.dart';
+import '../providers/expense_provider.dart';
 import '../widgets/expense_category_icon.dart';
 
 class CreateExpensePage extends StatefulWidget {
-  const CreateExpensePage({super.key});
+  final String? groupId;
+
+  const CreateExpensePage({super.key, this.groupId});
 
   @override
   State<CreateExpensePage> createState() => _CreateExpensePageState();
@@ -14,6 +21,7 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
   final _amountController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   String _selectedCategory = 'food';
+  String? _selectedPayer;
 
   final _categories = [
     ('food', 'Comida'),
@@ -23,6 +31,16 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
     ('health', 'Salud'),
     ('other', 'Otro'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.groupId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        context.read<GroupProvider>().getMembers(widget.groupId!);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -43,14 +61,38 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
     }
   }
 
-  void _handleCreate() {
-    if (_formKey.currentState!.validate()) {
+  Future<void> _handleCreate() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (widget.groupId == null) return;
+    if (_selectedPayer == null || _selectedPayer!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona quién pagó')),
+      );
+      return;
+    }
+    final provider = context.read<ExpenseProvider>();
+    final amount = double.parse(_amountController.text.trim());
+    final success = await provider.createExpense(
+      widget.groupId!,
+      _titleController.text.trim(),
+      amount,
+      _selectedCategory,
+      _selectedDate,
+      _selectedPayer!,
+    );
+    if (success && mounted) {
       Navigator.pop(context);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final expenseProvider = context.watch<ExpenseProvider>();
+    final groupProvider = context.watch<GroupProvider>();
+    final members = groupProvider.members;
+    final isLoading = expenseProvider.state == ViewState.loading;
+    final dateFormat = DateFormat('dd/MM/yyyy');
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Agregar Gasto'),
@@ -96,7 +138,7 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                initialValue: _selectedCategory,
+                value: _selectedCategory,
                 decoration: const InputDecoration(
                   labelText: 'Categoría',
                   prefixIcon: Icon(Icons.category),
@@ -127,15 +169,64 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
                     labelText: 'Fecha',
                     prefixIcon: Icon(Icons.calendar_today),
                   ),
-                  child: Text(
-                    '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
-                  ),
+                  child: Text(dateFormat.format(_selectedDate)),
                 ),
               ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                value: _selectedPayer,
+                decoration: const InputDecoration(
+                  labelText: 'Pagado por',
+                  prefixIcon: Icon(Icons.person),
+                ),
+                items: members.map((m) {
+                  final name = m.user?.name ?? m.userId;
+                  return DropdownMenuItem(
+                    value: m.userId,
+                    child: Text(name),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedPayer = value);
+                  }
+                },
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Selecciona quién pagó';
+                  }
+                  return null;
+                },
+              ),
+              if (groupProvider.memberState == ViewState.error)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    groupProvider.errorMessage ?? 'Error al cargar miembros',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              if (expenseProvider.errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  expenseProvider.errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 32),
               FilledButton.icon(
-                onPressed: _handleCreate,
-                icon: const Icon(Icons.check),
+                onPressed: isLoading ? null : _handleCreate,
+                icon: isLoading
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check),
                 label: const Text('Crear Gasto'),
               ),
             ],

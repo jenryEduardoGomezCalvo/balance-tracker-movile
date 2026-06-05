@@ -1,0 +1,468 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codeframe}{RGB}{200,200,200}
+
+\lstset{
+    language=Dart,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    tabsize=2,
+    keywordstyle=\color{blue!70},
+    stringstyle=\color{red!60},
+    commentstyle=\color{green!50!black},
+    numbers=left,
+    numberstyle=\tiny,
+    captionpos=b,
+}
+
+\title{\textbf{GroupCheck --- SplitMX} \\
+       \large Aplicación Móvil para División de Gastos \\
+       \vspace{0.5cm}
+       \normalsize Desarrollo de Aplicaciones Móviles con Flutter}
+
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{Introducción}
+
+\subsection{Objetivo de la Aplicación}
+
+\textbf{GroupCheck} (nombre comercial \textit{SplitMX}) es una aplicación móvil diseñada para facilitar la división y administración de gastos compartidos entre grupos de personas. Su objetivo principal es eliminar la fricción de calcular quién debe cuánto después de actividades grupales como viajes, cenas, rentas o eventos.
+
+La aplicación permite:
+\begin{itemize}
+    \item Registrar usuarios con autenticación JWT.
+    \item Crear grupos y administrar miembros.
+    \item Registrar gastos con división equitativa entre los integrantes.
+    \item Visualizar balances (quién le debe a quién).
+    \item Liquidar deudas mediante pagos registrados dentro de la plataforma.
+\end{itemize}
+
+La aplicación fue desarrollada en Flutter siguiendo principios de arquitectura limpia, diseño por capas y patrones de diseño modernos para garantizar escalabilidad, mantenibilidad y separación de responsabilidades.
+
+\newpage
+\section{Arquitectura}
+
+\subsection{Clean Architecture}
+
+Se implementó Clean Architecture organizando el código en tres capas principales dentro de cada feature:
+
+\begin{itemize}
+    \item \textbf{Domain}: Contiene las entidades de negocio, repositorios abstractos y casos de uso. No depende de ninguna otra capa.
+    \item \textbf{Data}: Implementa los repositorios definidos en domain, contiene fuentes de datos (data sources), modelos (DTOs) y mapeadores. Depende únicamente de domain.
+    \item \textbf{Presentation}: Contiene las páginas (views), providers (view models) y widgets. Depende de domain para consumir casos de uso.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \fbox{
+        \begin{minipage}{0.85\textwidth}
+        \centering
+        \vspace{2cm}
+        {\Large Diagrama de Clean Architecture} \\
+        \vspace{0.5cm}
+        \texttt{Presentation $\rightarrow$ Domain $\leftarrow$ Data} \\
+        \vspace{0.3cm}
+        \small Las flechas indican dirección de dependencia \\
+        \vspace{2cm}
+        \end{minipage}
+    }
+    \caption{Diagrama de dependencias entre capas}
+\end{figure}
+
+\subsection{Screaming Architecture}
+
+La estructura del proyecto comunica inmediatamente el propósito de la aplicación. El directorio \texttt{lib/features/} contiene los módulos:
+
+\begin{lstlisting}
+lib/features/
+  auth/         # Autenticacion (login, registro)
+  groups/       # CRUD de grupos y miembros
+  expenses/     # CRUD de gastos con division
+  balances/     # Visualizacion de balances
+  payments/     # Liquidacion de deudas
+\end{lstlisting}
+
+Cada nombre de feature refleja directamente una funcionalidad del dominio del problema, haciendo que la arquitectura ``grite'' el propósito del sistema.
+
+\subsection{Vertical Slicing}
+
+Cada feature es un slice vertical completo e independiente que incluye su propia implementación de las tres capas (data, domain, presentation). Esto permite:
+
+\begin{itemize}
+    \item Desarrollo paralelo de features sin conflictos.
+    \item Aislamiento: modificar un feature no afecta a otros.
+    \item Facilidad para eliminar o agregar funcionalidades completas.
+\end{itemize}
+
+\subsection{Patrón MVVM}
+
+Se aplicó el patrón Model-View-ViewModel de la siguiente forma:
+
+\begin{itemize}
+    \item \textbf{Model}: Entidades y modelos de datos en la capa domain/data.
+    \item \textbf{View}: Pages (widgets StatefulWidget/StatelessWidget) que renderizan la interfaz.
+    \item \textbf{ViewModel}: Providers (ChangeNotifier) que gestionan el estado y la lógica de presentación.
+\end{itemize}
+
+Las Views se suscriben a los ViewModels mediante \texttt{context.watch<Provider>()} para reactividad, y utilizan \texttt{context.read<Provider>()} para disparar acciones.
+
+\begin{lstlisting}[caption={Ejemplo de MVVM con Provider}]
+// ViewModel (AuthProvider)
+class AuthProvider extends ChangeNotifier {
+  final LoginUseCase _loginUseCase;
+  ViewState _state = ViewState.idle;
+  UserEntity? _user;
+
+  ViewState get state => _state;
+
+  Future<void> login(String email, String password) async {
+    _state = ViewState.loading;
+    notifyListeners();
+    final result = await _loginUseCase.execute(email, password);
+    result.fold(
+      (failure) { _state = ViewState.error; notifyListeners(); },
+      (user) { _user = user; _state = ViewState.success; notifyListeners(); },
+    );
+  }
+}
+
+// View (LoginPage)
+@override
+Widget build(BuildContext context) {
+  final authProvider = context.watch<AuthProvider>();
+  // Renderiza segun authProvider.state
+}
+\end{lstlisting}
+
+\newpage
+\section{Gestión de Estado con Provider}
+
+Se utilizó \texttt{provider: \^{}6.1.5+1} como único sistema de gestión de estado. La configuración se realiza en \texttt{app.dart} mediante \texttt{MultiProvider}:
+
+\begin{lstlisting}[caption={Registro de providers en la raíz de la aplicación}]
+return MultiProvider(
+  providers: [
+    ChangeNotifierProvider<AuthProvider>.value(
+      value: injectionContainer.authProvider,
+    ),
+    ChangeNotifierProvider.value(
+      value: injectionContainer.groupProvider,
+    ),
+    ChangeNotifierProvider.value(
+      value: injectionContainer.expenseProvider,
+    ),
+    ChangeNotifierProvider.value(
+      value: injectionContainer.balanceProvider,
+    ),
+    ChangeNotifierProvider.value(
+      value: injectionContainer.paymentProvider,
+    ),
+  ],
+  child: MaterialApp(
+    theme: MaterialTheme(...).light(),
+    // ...
+  ),
+);
+\end{lstlisting}
+
+\subsection{Flujo de datos}
+
+\begin{enumerate}
+    \item El Provider expone estado mediante \texttt{ChangeNotifier}.
+    \item La View consume el estado con \texttt{context.watch()} y se reconstruye automáticamente al cambiar.
+    \item La View dispara acciones con \texttt{context.read()} sobre métodos del Provider.
+    \item El Provider ejecuta casos de uso que retornan \texttt{Either<Failure, T>}.
+    \item Al obtener resultado, el Provider actualiza su estado y llama \texttt{notifyListeners()}.
+\end{enumerate}
+
+Cada provider maneja su propio ciclo de vida con un \texttt{ViewState} que puede ser: \texttt{idle}, \texttt{loading}, \texttt{success} o \texttt{error}. Esto permite que las Views reaccionen adecuadamente mostrando indicadores de carga, datos o mensajes de error.
+
+\begin{lstlisting}[caption={Manejo de ViewState en la UI}]
+switch (authProvider.state) {
+  case ViewState.loading:
+    return const LoadingWidget(message: 'Iniciando sesion...');
+  case ViewState.error:
+    return ErrorWidget(message: authProvider.errorMessage);
+  case ViewState.success:
+    return const GroupsListPage();
+  default:
+    return const LoginForm();
+}
+\end{lstlisting}
+
+\newpage
+\section{Cliente HTTP}
+
+Se utilizó la librería \texttt{http: \^{}1.6.0} como cliente HTTP único. Se implementó una clase personalizada \texttt{HttpClient} en \texttt{core/http/http\_client.dart} que encapsula la lógica de autenticación (JWT), manejo de errores y serialización.
+
+\subsection{Ejemplo de GET}
+
+\begin{lstlisting}[caption={Petición GET}]
+Future<List<GroupModel>> getGroups(String token) async {
+  final response = await httpClient.get(
+    Uri.parse('$baseUrl/groups'),
+    headers: {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    },
+  );
+  if (response.statusCode == 200) {
+    final List<dynamic> data = jsonDecode(response.body);
+    return data.map((json) => GroupModel.fromJson(json)).toList();
+  }
+  throw ServerException('Error al obtener grupos');
+}
+\end{lstlisting}
+
+\subsection{Ejemplo de POST}
+
+\begin{lstlisting}[caption={Petición POST para crear un gasto}]
+Future<ExpenseModel> createExpense(
+    String token, CreateExpenseRequest request) async {
+  final response = await httpClient.post(
+    Uri.parse('$baseUrl/groups/${request.groupId}/expenses'),
+    headers: {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    },
+    body: jsonEncode(request.toJson()),
+  );
+  if (response.statusCode == 201) {
+    return ExpenseModel.fromJson(jsonDecode(response.body));
+  }
+  throw ServerException('Error al crear gasto');
+}
+\end{lstlisting}
+
+\subsection{Ejemplo de PUT}
+
+\begin{lstlisting}[caption={Petición PUT para actualizar un grupo}]
+Future<GroupModel> updateGroup(
+    String token, String groupId, Map<String, dynamic> data) async {
+  final response = await httpClient.put(
+    Uri.parse('$baseUrl/groups/$groupId'),
+    headers: {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    },
+    body: jsonEncode(data),
+  );
+  if (response.statusCode == 200) {
+    return GroupModel.fromJson(jsonDecode(response.body));
+  }
+  throw ServerException('Error al actualizar grupo');
+}
+\end{lstlisting}
+
+\subsection{Ejemplo de DELETE}
+
+\begin{lstlisting}[caption={Petición DELETE para eliminar un gasto}]
+Future<void> deleteExpense(String token, String expenseId) async {
+  final response = await httpClient.delete(
+    Uri.parse('$baseUrl/expenses/$expenseId'),
+    headers: {
+      'Authorization': 'Bearer $token',
+    },
+  );
+  if (response.statusCode != 200 && response.statusCode != 204) {
+    throw ServerException('Error al eliminar gasto');
+  }
+}
+\end{lstlisting}
+
+\subsection{Manejo de errores centralizado}
+
+El \texttt{HttpClient} personalizado incluye manejo de errores centralizado que captura códigos de estado HTTP y los convierte en excepciones de dominio:
+
+\begin{lstlisting}[caption={Clase HttpClient personalizada}]
+class HttpClient {
+  final http.Client _client;
+
+  Future<http.Response> get(Uri url, {Map<String, String>? headers}) async {
+    final response = await _client.get(url, headers: headers);
+    return _handleResponse(response);
+  }
+
+  Future<http.Response> post(Uri url,
+      {Map<String, String>? headers, Object? body}) async {
+    final response = await _client.post(url, headers: headers, body: body);
+    return _handleResponse(response);
+  }
+
+  Future<http.Response> put(Uri url,
+      {Map<String, String>? headers, Object? body}) async {
+    final response = await _client.put(url, headers: headers, body: body);
+    return _handleResponse(response);
+  }
+
+  Future<http.Response> delete(Uri url,
+      {Map<String, String>? headers}) async {
+    final response = await _client.delete(url, headers: headers);
+    return _handleResponse(response);
+  }
+
+  http.Response _handleResponse(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    throw ServerException(
+      'HTTP ${response.statusCode}: ${response.body}',
+    );
+  }
+}
+\end{lstlisting}
+
+\newpage
+\section{Interfaz Gráfica}
+
+\subsection{Widgets Clave Utilizados}
+
+\begin{itemize}
+    \item \textbf{Card}: Utilizado en tarjetas de grupo, gasto, balance y pago para presentar información en contenedores elevados con esquinas redondeadas.
+    \item \textbf{ListTile}: Empleado dentro de las Cards para mostrar información estructurada con leading (avatar/icono), título, subtítulo y trailing.
+    \item \textbf{CircleAvatar}: Usado para mostrar iniciales o iconos representativos de usuarios y categorías.
+    \item \textbf{NavigationBar}: Implementación de Material 3 para navegación inferior entre secciones principales.
+    \item \textbf{FilledButton.tonalIcon}: Botones con estilo tonal de M3 para acciones principales como ``Liquidar'' o ``Crear gasto''.
+\end{itemize}
+
+\subsection{Pantallas de la Aplicación}
+
+\subsubsection{Pantalla de Login}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Login]}\vspace{6cm}\end{minipage}}
+    \caption{Pantalla de inicio de sesión con campos de correo y contraseña. Incluye validación de formulario y manejo de errores.}
+\end{figure}
+
+\subsubsection{Pantalla de Registro}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Register]}\vspace{6cm}\end{minipage}}
+    \caption{Pantalla de registro con campos de nombre, correo y contraseña. Utiliza AuthFormWidget reutilizable.}
+\end{figure}
+
+\subsubsection{Lista de Grupos}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Grupos]}\vspace{6cm}\end{minipage}}
+    \caption{Pantalla principal con lista de grupos del usuario usando GroupCardWidget con Card y ListTile.}
+\end{figure}
+
+\subsubsection{Detalle de Grupo}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Detalle de grupo]}\vspace{6cm}\end{minipage}}
+    \caption{Pantalla de detalle con información del grupo, miembros (MemberListWidget) y navegación a gastos, balances y pagos.}
+\end{figure}
+
+\subsubsection{Lista de Gastos}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Gastos]}\vspace{6cm}\end{minipage}}
+    \caption{Lista de gastos del grupo con ExpenseCardWidget mostrando categoría, monto y fecha.}
+\end{figure}
+
+\subsubsection{Crear Gasto}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Crear gasto]}\vspace{6cm}\end{minipage}}
+    \caption{Formulario para crear un gasto con selección de categoría (ExpenseCategoryIcon), monto y división equitativa (ExpenseSplitForm).}
+\end{figure}
+
+\subsubsection{Balances}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Balances]}\vspace{6cm}\end{minipage}}
+    \caption{Resumen de balances con BalanceSummaryWidget (totales) y BalanceCardWidget (deudas individuales).}
+\end{figure}
+
+\subsubsection{Pagos}
+\begin{figure}[H]
+    \centering
+    \fbox{\begin{minipage}{0.4\textwidth}\centering\vspace{6cm}{\large[Captura de pantalla --- Pagos]}\vspace{6cm}\end{minipage}}
+    \caption{Lista de pagos realizados usando PaymentCardWidget con indicador de monto positivo en color primario del tema.}
+\end{figure}
+
+\newpage
+\section{Prompts Utilizados}
+
+A continuación se presentan los 5 prompts más representativos utilizados durante el desarrollo con la asistencia de IA. Se priorizaron prompts técnicos y específicos sobre implementación, evitando prompts genéricos de ``haz todo''.
+
+\subsection*{Prompt 1: Estructura de Clean Architecture con Vertical Slicing}
+\begin{quote}
+\textit{``Necesito organizar el proyecto Flutter con Clean Architecture y Vertical Slicing. Cada feature debe tener las capas domain (entities, repositories abstractos, use cases), data (datasources, models, repositories impl, mappers) y presentation (pages, providers, widgets). Muéstrame la estructura de carpetas y un ejemplo concreto de cómo definir un caso de uso con Either para manejo de errores.''}
+\end{quote}
+\paragraph{Utilidad:} Permitió establecer la base arquitectónica del proyecto, definiendo la separación de responsabilidades y el flujo de datos entre capas.
+
+\subsection*{Prompt 2: Implementación de Provider como ViewModel}
+\begin{quote}
+\textit{``Quiero implementar el patrón MVVM usando Provider. Necesito un ChangeNotifier que actúe como ViewModel, exponga un ViewState (idle, loading, success, error) y permita que la View se suscriba con context.watch(). Dame un ejemplo completo de un AuthProvider con login, incluyendo el manejo de errores con Either.''}
+\end{quote}
+\paragraph{Utilidad:} Definió el patrón de gestión de estado usado en toda la aplicación, estandarizando cómo los providers notifican cambios y cómo las views reaccionan.
+
+\subsection*{Prompt 3: Cliente HTTP personalizado con autenticación JWT}
+\begin{quote}
+\textit{``Necesito crear un HttpClient wrapper alrededor del paquete http que maneje automáticamente el token JWT en los headers, centralice el manejo de errores HTTP y exponga métodos genéricos GET, POST, PUT, DELETE. Debe lanzar ServerException cuando la respuesta no sea exitosa.''}
+\end{quote}
+\paragraph{Utilidad:} Produjo la clase HttpClient en core/http que es utilizada por todos los data sources, evitando repetir lógica de autenticación y manejo de errores.
+
+\subsection*{Prompt 4: Inyección de dependencias manual sin paquetes externos}
+\begin{quote}
+\textit{``Cómo implementar inyección de dependencias manual en Flutter sin usar GetIt ni Provider como DI? Quiero una clase InjectionContainer que cree todas las dependencias (datasources, repositorios, casos de uso, providers) y se las pase a la app en main.dart.''}
+\end{quote}
+\paragraph{Utilidad:} Guió la implementación de \texttt{injection\_container.dart}, centralizando la creación de dependencias y facilitando el testing y mantenimiento.
+
+\subsection*{Prompt 5: Material Theme 3.0 con ColorScheme dinámico}
+\begin{quote}
+\textit{``Quiero aplicar Material Theme 3.0 en la app con useMaterial3: true y un ColorScheme generado con ColorScheme.fromSeed(). Además, necesito que los widgets como balance_card_widget usen colores del tema (colorScheme.primary, colorScheme.error) en lugar de colores hardcodeados como Colors.green o Colors.red. Muéstrame cómo hacer el refactor.''}
+\end{quote}
+\paragraph{Utilidad:} Permitió migrar de colores hardcodeados a colores del tema, asegurando consistencia visual y soporte para modo claro/oscuro.
+
+\newpage
+\section{Conclusiones}
+
+\subsection{Retos}
+
+\begin{itemize}
+    \item \textbf{Separación de capas:} Mantener la disciplina de no dejar que la capa de presentación dependa directamente de la capa de datos requirió una planeación cuidadosa de las interfaces y los casos de uso.
+    \item \textbf{Manejo de errores:} Implementar un sistema consistente de manejo de errores con Either (éxito/fallo) a través de todas las capas fue complejo pero resultó en un código más predecible y fácil de depurar.
+    \item \textbf{Provider vs BLoC:} Elegir Provider sobre otras alternativas como BLoC o Riverpod requirió entender las compensaciones en términos de boilerplate y curvas de aprendizaje.
+    \item \textbf{Inyección manual:} Sin un paquete de DI, la creación manual de dependencias en InjectionContainer se vuelve verbosa a medida que crece la aplicación, aunque ofrece control total y cero dependencias externas.
+\end{itemize}
+
+\subsection{Aprendizajes}
+
+\begin{itemize}
+    \item La combinación de Clean Architecture con Vertical Slicing produce un código altamente mantenible donde cada feature es autónomo y modificable sin efectos secundarios.
+    \item Provider con ChangeNotifier es suficiente para aplicaciones de tamaño moderado y su simplicidad lo hace ideal para equipos pequeños o proyectos educativos.
+    \item Material Theme 3.0 facilita enormemente la consistencia visual; una vez configurado el ColorScheme, todos los widgets heredan los colores correctos automáticamente.
+    \item El wrapper personalizado de HttpClient reduce drásticamente la duplicación de código y centraliza la lógica de autenticación y errores.
+    \item La arquitectura Screaming Architecture mejora la comunicación del proyecto: cualquier desarrollador que vea la estructura de carpetas entiende inmediatamente qué hace la aplicación.
+\end{itemize}
+
+\end{document}

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/enums/view_state.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/auth_form_widget.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -25,12 +28,24 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  void _handleRegister() {
-    if (_formKey.currentState!.validate()) {}
+  Future<void> _handleRegister() async {
+    if (!_formKey.currentState!.validate()) return;
+    final provider = context.read<AuthProvider>();
+    await provider.register(
+      _nameController.text.trim(),
+      _emailController.text.trim(),
+      _passwordController.text,
+    );
+    if (provider.state == ViewState.success && mounted) {
+      Navigator.pushReplacementNamed(context, '/groups');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final authProvider = context.watch<AuthProvider>();
+    final isLoading = authProvider.state == ViewState.loading;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Crear Cuenta'),
@@ -101,10 +116,24 @@ class _RegisterPageState extends State<RegisterPage> {
                         return null;
                       },
                     ),
+                    if (authProvider.errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        authProvider.errorMessage!,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     FilledButton(
-                      onPressed: _handleRegister,
-                      child: const Text('Registrarse'),
+                      onPressed: isLoading ? null : _handleRegister,
+                      child: isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Registrarse'),
                     ),
                     const SizedBox(height: 16),
                     TextButton(

@@ -1,45 +1,61 @@
 import 'package:flutter/material.dart';
+import '../../domain/entities/group_entity.dart';
 
 class MemberListWidget extends StatelessWidget {
-  final List<String> names;
-  final List<String?> emails;
+  final List<MemberEntity> members;
+  final VoidCallback? onAddMember;
 
   const MemberListWidget({
     super.key,
-    required this.names,
-    required this.emails,
+    required this.members,
+    this.onAddMember,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (names.isEmpty) {
-      return Center(
-        child: Text(
-          'No hay miembros en este grupo',
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      );
-    }
-
     return ListView.builder(
       padding: const EdgeInsets.all(12),
-      itemCount: names.length,
+      itemCount: members.length + (onAddMember != null ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index == members.length && onAddMember != null) {
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                child: Icon(
+                  Icons.add,
+                  color: Theme.of(context).colorScheme.onSecondaryContainer,
+                ),
+              ),
+              title: const Text('Agregar miembro'),
+              onTap: onAddMember,
+            ),
+          );
+        }
+
+        final member = members[index];
+        final userName = member.user?.name ?? 'Usuario';
+        final userEmail = member.user?.email ?? '';
+
         return ListTile(
           leading: CircleAvatar(
             backgroundColor: Theme.of(context).colorScheme.primaryContainer,
             child: Text(
-              names[index].isNotEmpty ? names[index][0].toUpperCase() : '?',
+              userName.isNotEmpty ? userName[0].toUpperCase() : '?',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.bold,
               ),
             ),
           ),
-          title: Text(names[index]),
-          subtitle: emails[index] != null ? Text(emails[index]!) : null,
+          title: Text(userName),
+          subtitle: userEmail.isNotEmpty ? Text(userEmail) : null,
+          trailing: Chip(
+            label: Text(
+              member.role == 'admin' ? 'Admin' : 'Miembro',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
         );
       },
     );

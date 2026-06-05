@@ -58,7 +58,7 @@ class PaymentCardWidget extends StatelessWidget {
           currencyFormat.format(amount),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: Colors.green,
+                color: Theme.of(context).colorScheme.primary,
               ),
         ),
       ),

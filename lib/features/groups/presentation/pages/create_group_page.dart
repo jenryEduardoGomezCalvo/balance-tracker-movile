@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/enums/view_state.dart';
+import '../providers/group_provider.dart';
 
 class CreateGroupPage extends StatefulWidget {
   const CreateGroupPage({super.key});
@@ -30,14 +33,24 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
     super.dispose();
   }
 
-  void _handleCreate() {
-    if (_formKey.currentState!.validate()) {
+  Future<void> _handleCreate() async {
+    if (!_formKey.currentState!.validate()) return;
+    final provider = context.read<GroupProvider>();
+    final success = await provider.createGroup(
+      _nameController.text.trim(),
+      _descriptionController.text.trim(),
+      _selectedCurrency,
+    );
+    if (success && mounted) {
       Navigator.pop(context);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<GroupProvider>();
+    final isLoading = provider.state == ViewState.loading;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Crear Grupo'),
@@ -73,7 +86,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                initialValue: _selectedCurrency,
+                value: _selectedCurrency,
                 decoration: const InputDecoration(
                   labelText: 'Moneda',
                   prefixIcon: Icon(Icons.monetization_on),
@@ -90,10 +103,24 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
                   }
                 },
               ),
+              if (provider.errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  provider.errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 32),
               FilledButton.icon(
-                onPressed: _handleCreate,
-                icon: const Icon(Icons.add),
+                onPressed: isLoading ? null : _handleCreate,
+                icon: isLoading
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add),
                 label: const Text('Crear Grupo'),
               ),
             ],

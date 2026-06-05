@@ -32,11 +32,13 @@ class BalanceCardWidget extends StatelessWidget {
           children: [
             CircleAvatar(
               backgroundColor: isPositive
-                  ? Colors.green.withValues(alpha: 0.1)
-                  : Colors.red.withValues(alpha: 0.1),
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context).colorScheme.errorContainer,
               child: Icon(
                 isPositive ? Icons.arrow_downward : Icons.arrow_upward,
-                color: isPositive ? Colors.green : Colors.red,
+                          color: isPositive
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.error,
               ),
             ),
             const SizedBox(width: 12),
@@ -56,7 +58,9 @@ class BalanceCardWidget extends StatelessWidget {
                     currencyFormat.format(amount.abs()),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: isPositive ? Colors.green : Colors.red,
+                color: isPositive
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error,
                         ),
                   ),
                 ],
